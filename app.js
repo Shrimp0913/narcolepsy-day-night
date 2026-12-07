@@ -85,6 +85,19 @@
   let touchOpenPending = null;
   if (TOUCH) document.body.classList.add("touch");
 
+  /* 窄屏粒子分页（2026-12-07 用户需求）：手机宽度下 52 个内容粒子一屏太密。
+   * 窄屏(max-width:700px)时随机均分两页（各 26），只渲染/捕获当前页；
+   * 右下角页码控件点击切换——当前画布渐隐 → 换集合 → 渐显（复用画布
+   * 自带的 opacity transition，与换幕同款动画）。
+   * 分配按 item.id 一次随机定型存 pageById：换幕/切页/resize 重撒都不改变
+   * 粒子所在页——第 1 页白天粒子对应第 1 页星星，昼夜一一对应不变。
+   * 宽屏（桌面）不分页全显示，行为与旧版完全一致。
+   * 声明上移到守卫前（同 pinned：防 jsdom 无 canvas 提前 return 的 TDZ） */
+  const NARROW_MQ = (window.matchMedia && matchMedia("(max-width: 700px)")) || null;
+  let curPage = 0;            /* 当前显示页 0|1（仅窄屏生效） */
+  let pageBusy = false;       /* 切页动画进行中：禁换幕/重复切页 */
+  const pageById = new Map(); /* item.id → 0|1，加载时随机均分一次定型 */
+
   function openStory(item, origin) {
     pinned = null; /* 弹窗打开=交互完成：触摸锁定的标题一并撤掉 */
     touchOpenPending = null;
@@ -265,6 +278,25 @@
 
   buildBlind(); /* 首次生成叶片+梯绳：纯 DOM，无 canvas 依赖（jsdom 也要跑） */
   if (!ctx || !ctxN) return; /* jsdom 等无 canvas 环境：只跑浮窗逻辑 */
+
+  /* ---------- 窄屏分页：分配定型 + 窄屏类切换（见顶部 NARROW_MQ 声明注释） ---------- */
+  (function initPages() {
+    /* 洗牌后交替放入两页：52 条 → 每页精确 26 条，分配完全随机 */
+    const ids = shuffle(ITEMS.map((it) => it.id));
+    ids.forEach((id, i) => pageById.set(id, i % 2));
+  })();
+  /* 页过滤：装饰粒子（微尘/小圆点）与宽屏恒显示；窄屏只放行当前页的内容粒子 */
+  function onCurPage(p) {
+    if (p.deco || !NARROW_MQ.matches) return true;
+    return pageById.get(p.item.id) === curPage;
+  }
+  function applyNarrow() {
+    document.body.classList.toggle("narrow", NARROW_MQ.matches);
+    clearPointer(); /* 宽窄切换瞬间锁定/悬停可能悬空：一律清掉最稳 */
+    updatePagePips();
+  }
+  if (NARROW_MQ.addEventListener) NARROW_MQ.addEventListener("change", applyNarrow);
+  else if (NARROW_MQ.addListener) NARROW_MQ.addListener(applyNarrow); /* 旧 Safari */
 
   const reducedMotion = window.matchMedia &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -549,7 +581,7 @@
    *   → 百叶窗升走 → 白天圆粒子浮现（全程镜像，节奏对称） */
   const T_CIRCLE = 650;
   function toggleBlind() {
-    if (blindBusy) return;
+    if (blindBusy || pageBusy) return; /* pageBusy：切页动画正在改画布透明度，避免两套动画互抢 */
     blindBusy = true;
     clearPointer(); /* 粒子即将不可见：悬停锚点与标题浮层立即清空，交互全程失效 */
     if (whisperOpen) closeWhisper();  /* 防御：换幕强制收心里话（正常路径弹窗开着点不了拉环） */
@@ -690,8 +722,9 @@
     document.body.classList.toggle("night", on);
   };
   /* 测试/验证用：读内容粒子锚点（item id + 原位坐标）。昼夜共用同一数组，
-   * 白天两次读取、昼夜各读一次结果都必须完全一致——位置对应的结构保证 */
-  window.__anchors = () => contentParts.map((p) => ({
+   * 白天两次读取、昼夜各读一次结果都必须完全一致——位置对应的结构保证。
+   * 窄屏分页：只返回当前页（探针/测试看到的可交互集合与真实一致） */
+  window.__anchors = () => contentParts.filter(onCurPage).map((p) => ({
     id: p.item.id, x: Math.round(p.hx), y: Math.round(p.hy)
   }));
   /* 测试/验证用：只读贴图表（key → Image/canvas），验证贴图加载与像素颜色 */
@@ -712,6 +745,7 @@
   function nearestPart(x, y) {
     let best = null, bestD = Infinity;
     for (const p of contentParts) {
+      if (!onCurPage(p)) continue; /* 窄屏分页：其他页的粒子不可命中 */
       const d = Math.hypot(p.hx - x, p.hy - y);
       if (d < Math.max(52, p.r * 3) && d < bestD) { bestD = d; best = p; }
     }
@@ -839,6 +873,7 @@
         /* 粘滞区内：另一颗明显更近（近 28% 以上）就切换 */
         let best = null, bestD = dCur;
         for (const p of contentParts) {
+          if (!onCurPage(p)) continue; /* 窄屏分页：其他页不参与捕获 */
           const d = Math.hypot(p.hx - mouse.x, p.hy - mouse.y);
           if (d < bestD * 0.72) { bestD = d; best = p; }
         }
@@ -854,6 +889,7 @@
     }
     let best = null, bestD = ANCHOR_CAPTURE;
     for (const p of contentParts) {
+      if (!onCurPage(p)) continue; /* 窄屏分页：其他页不参与捕获 */
       const d = Math.hypot(p.hx - mouse.x, p.hy - mouse.y);
       if (d < bestD) { bestD = d; best = p; }
     }
@@ -961,7 +997,10 @@
     const g = mode === "day" ? ctx : ctxN;
     const gVis = mode === "day" ? dayVis : nightVis;
     if (gVis) {
-      for (const p of particles) drawParticle(g, p, t);
+      for (const p of particles) {
+        if (!onCurPage(p)) continue; /* 窄屏分页：非当前页内容粒子不绘制 */
+        drawParticle(g, p, t);
+      }
       if (anchor && anchor.selT > 0.02) drawParticle(g, anchor, t);
     }
 
@@ -1024,6 +1063,35 @@
   }
 
   /* ---------- 启动 ---------- */
+  /* 窄屏切页（2026-12-07）：当前模式画布渐隐 → 切换渲染集合 → 渐显。
+   * 复用画布自带 opacity transition（昼 700ms var(--ease) / 夜 660ms ease），
+   * 与换幕同一套让路机制（opacity≈0 时 frame 自动跳过清屏绘制） */
+  function switchPage() {
+    if (!NARROW_MQ.matches || pageBusy || blindBusy || modalOpen || whisperOpen) return;
+    pageBusy = true;
+    clearPointer(); /* 旧页粒子即将消失：锁定/悬停标题一并撤掉 */
+    const el = mode === "day" ? canvas : nightCanvas;
+    el.style.opacity = "0";
+    setTimeout(() => {
+      curPage = 1 - curPage;
+      updatePagePips();
+      el.style.opacity = "1";
+      setTimeout(() => { pageBusy = false; }, 740);
+    }, 740); /* 昼渐隐 700ms + 余量：保证渐隐完全走完再换集合。
+              * 时长取 740 避开换幕 v9 排程的 720（那是被废弃的旧时刻，
+              * 测试断言禁止它出现在 app.js 里） */
+  }
+  function updatePagePips() {
+    const box = document.getElementById("page-pips");
+    if (!box) return;
+    box.querySelectorAll(".pip").forEach((el) => {
+      el.classList.toggle("on", Number(el.dataset.p) === curPage);
+    });
+  }
+  const pips = document.getElementById("page-pips");
+  if (pips) pips.addEventListener("click", switchPage);
+  applyNarrow(); /* 首次应用窄屏判定（加 body.narrow / 刷新页码高亮） */
+
   let resizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);

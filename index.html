@@ -86,6 +86,14 @@
   <!-- Zzz 睡觉符号：贴趴睡剪影右上角，同一层（z31）、同一过渡，与趴睡/星星同呼吸（不可点） -->
   <div id="figure-zzz" class="figure" aria-hidden="true"></div>
 
+  <!-- 窄屏分页页码（2026-12-07）：手机宽度下 52 个内容粒子随机均分两页只显示
+       一页，点按控件切到下一页（JS 渐隐→换集合→渐显）。宽屏隐藏（JS 按
+       max-width:700px 判定加 body.narrow）；分配一次定型，昼夜同页一一对应 -->
+  <div id="page-pips" role="button" aria-label="切换到下一页粒子">
+    <span class="pip" data-p="0">1</span>
+    <span class="pip" data-p="1">2</span>
+  </div>
+
   <div id="title-float" class="title-float" aria-hidden="true" data-page-node-id="wjeV4AIkBTrWInsS1E3w3D">
     <strong id="tf-title" data-page-node-id="qEVMlb6C2S7je4Zklav6UA"></strong>
     <span id="tf-sub" data-page-node-id="xx97CVZtUU0nyoxKdF8qr6"></span>

@@ -278,6 +278,42 @@ body.figure-lock #figure-zzz {
   color: rgba(45, 51, 80, .62);
 }
 
+/* ============ 窄屏分页页码（2026-12-07） ============ */
+/* 手机宽度下 52 个内容粒子随机均分两页（各 26）只显示当前页：
+ * 右下角页码控件点按切换下一页（JS 渐隐→换集合→渐显，同换幕动画）。
+ * 默认隐藏，body.narrow（JS 按 max-width:700px 判定）才显示。
+ * z42：昼/夜画布与百叶窗之上可点，心里话拦截层(z52)/弹窗之下。
+ * 底缝高 12vh（--blind-h 88vh），bottom 加 12px = 粒子区右下角 */
+#page-pips {
+  position: fixed;
+  right: 14px;
+  bottom: calc(12vh + 12px);
+  z-index: 42;
+  display: none;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 4px;
+  background: rgba(239, 238, 234, 0.92); /* 叶片同款米白，夜里黑幕上也协调 */
+  cursor: pointer;
+}
+body.narrow #page-pips { display: flex; }
+#page-pips .pip {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--space-cadet);
+  background: transparent;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+#page-pips .pip.on {
+  background: var(--space-cadet);
+  color: #F2E9DA;
+}
+
 /* 百叶窗主体：正交投影（2026-11-10 用户定稿 v6：无透视，叶片「正竖着翻」——
  * 翻转只产生竖直压缩变扁，轴心原位不动，无左右倾斜；穿孔圆点只沿竖直线移动，
  * 梯绳因此永远竖直，只随圆点/叶下缘伸缩）。
