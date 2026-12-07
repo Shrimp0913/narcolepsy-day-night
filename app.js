@@ -65,8 +65,29 @@
    * 声明在浮窗区（canvas 守卫之前），jsdom 无 canvas 时测试也能切换 */
   let mode = "day";
   window.__setMode = (m) => { mode = m; }; /* 测试注入用 */
+  /* 触摸屏适配（2026-11-13 用户需求）：hover:none/无鼠标的触摸设备。
+   * 交互模型与鼠标不同——①手指按住滑动=鼠标 hover（标题实时跟随）；
+   * ②松手时手指下方的粒子标题「锁定」持续存在（pinned）；③再按同一粒子
+   * =打开弹窗，按其他地方=取消锁定；④直接 tap 粒子=先显示标题，再按才打开。
+   * 拉环/人物的悬停变色在触摸模式下整体关闭（CSS @media (hover:hover) 包裹），
+   * tap 直接触发交互。
+   * TOUCH/pinned 声明上移：jsdom 无 canvas 会在下方提前 return（只跑浮窗逻辑），
+   * openStory/openWhisper 也引用 pinned——声明必须在所有 return 之前（同 blindBusy） */
+  const TOUCH =
+    (window.matchMedia && matchMedia("(hover: none), (pointer: coarse)").matches) ||
+    "ontouchstart" in window;
+  let pinned = null; /* 触摸：松手后锁定的粒子（标题持续存在，直至打开/按其他处） */
+  /* 触摸「再按打开」的待办槽（2026-11-13）：pointerdown 只记录不真开——
+   * 同步 openStory 会让弹窗遮罩在 touchEnd 合成 click 前全屏就位，click 的
+   * target 命中 modal-mask（data-close）→ 弹窗闪开即被关（探针偶发失败的元凶）。
+   * 真正打开放在 tap 合成的 click 事件里：那时弹窗未开，hit test 稳定命中画布，
+   * click 打开后不再有后续手势事件，弹窗稳定保持 */
+  let touchOpenPending = null;
+  if (TOUCH) document.body.classList.add("touch");
 
   function openStory(item, origin) {
+    pinned = null; /* 弹窗打开=交互完成：触摸锁定的标题一并撤掉 */
+    touchOpenPending = null;
     const dayMode = mode === "day" && !!item.day;
     const d = dayMode ? item.day : item;
 
@@ -139,6 +160,9 @@
     if (e.key === "Escape") closeModal();
   });
   window.__openStory = openStory; /* 测试注入用 */
+  window.__closeStory = closeModal;
+  window.__pinned = () => (pinned ? pinned.item.id : null); /* 测试注入用：触摸锁定粒子 id */
+  window.__sel = () => (anchor ? anchor.item.id : null);   /* 测试注入用：当前悬停锚点 id */
 
   /* ---------- 百叶窗 DOM（叶片+梯绳；纯 DOM 操作，供守卫前的首次 buildBlind 使用） ---------- */
   const blind = $("blind");
@@ -201,6 +225,8 @@
 
   function openWhisper() {
     if (modalOpen) return;
+    pinned = null; /* 心里话弹窗打开：触摸锁定的粒子标题一并撤掉 */
+    touchOpenPending = null;
     /* 人物可按性由 CSS pointer-events 全权管理（figure-lock + 昼夜互斥）：
      * 能触发 click 就说明此刻允许弹（正向黑人物一出现即可按，不等 blindBusy 解除） */
     pickWhisper();
@@ -676,8 +702,20 @@
   function clearPointer() {
     mouse.active = false;
     mouse.x = -9999; mouse.y = -9999;
+    pinned = null;
+    touchOpenPending = null;
     if (anchor) { anchor.selTarget = 0; anchor = null; }
     tf.classList.remove("show");
+  }
+  /* 最近粒子命中（触摸 pointerdown 用）：与鼠标粘滞捕获不同阈值——
+   * 与原鼠标点击判定一致：距锚 < max(52, r*3) 视为按到了那颗 */
+  function nearestPart(x, y) {
+    let best = null, bestD = Infinity;
+    for (const p of contentParts) {
+      const d = Math.hypot(p.hx - x, p.hy - y);
+      if (d < Math.max(52, p.r * 3) && d < bestD) { bestD = d; best = p; }
+    }
+    return best;
   }
   function bindPointer(c) {
     c.addEventListener("pointermove", (e) => {
@@ -685,21 +723,101 @@
       mouse.x = e.clientX - r.left;
       mouse.y = e.clientY - r.top;
       mouse.active = true;
+      /* 触摸锁定态下手指再按住滑动 = 回到「浏览」跟随模式：解除锁定，
+       * 标题恢复实时跟随手指命中的粒子（滑过空白自然消失） */
+      if (TOUCH && pinned && e.pointerType === "touch") {
+        pinned = null;
+        if (anchor) { anchor.selTarget = 0; anchor = null; }
+      }
     });
-    c.addEventListener("pointerleave", clearPointer);
+    /* 触摸松手后浏览器隐式释放指针必发 pointerleave——不能当「手指离开」清场，
+     * 否则刚锁定的标题立刻被抹掉（实测：pointerup 锁定后 leave 紧随其后）。
+     * 触摸下的清场路径：按空白处（pointerdown 分支）、打开弹窗、换幕 clearPointer */
+    c.addEventListener("pointerleave", (e) => {
+      if (TOUCH && e.pointerType === "touch" && pinned) return;
+      clearPointer();
+    });
     c.addEventListener("pointerdown", (e) => {
       if (blindBusy) return; /* 换幕期间粒子不可见：点击一律无效，防止看不见的故事被误弹 */
+      touchOpenPending = null; /* 每次按下重新决策：滑动/取消都会自然失效旧待办 */
       const r = canvasRect || canvas.getBoundingClientRect();
       mouse.x = e.clientX - r.left;
       mouse.y = e.clientY - r.top;
       mouse.active = true;
-      /* 粒子命中：按原位判定，用户瞄准的仍是"看起来在那"的那颗 */
+      if (TOUCH && e.pointerType === "touch") {
+        /* 触摸按下：①有锁定标题且按的是同一粒子 → 打开弹窗；
+         * ②按其他地方 → 取消锁定（若按到新粒子，松手时锁定它）；
+         * ③无锁定 → 只显示标题（跟随），松手时锁定。触摸模式
+         * pointerdown 一律不直接 openStory——「再按一下才打开」 */
+        console.log("[touch] down @", Math.round(mouse.x), Math.round(mouse.y),
+          "pinned=", pinned ? pinned.item.id : null,
+          "dPinned=", pinned ? Math.round(Math.hypot(pinned.hx - mouse.x, pinned.hy - mouse.y)) : -1);
+        if (pinned) {
+          /* 锁定态「再按打开」判定放宽到捕获半径（105）：标题正显示在这颗上，
+           * 用户按的就是它——紧判定会因手指精度误判成「按空白取消」（实测 flaky）。
+           * hx/hy 是固定原位，坐标稳定。
+           * 这里只记录待办不真开（见 touchOpenPending 注释）：打开动作在
+           * tap 合成的 click 事件里执行 */
+          const dPinned = Math.hypot(pinned.hx - mouse.x, pinned.hy - mouse.y);
+          if (dPinned < ANCHOR_CAPTURE) {
+            touchOpenPending = pinned;
+            return;
+          }
+          const hit = nearestPart(mouse.x, mouse.y);
+          pinned = null;
+          if (anchor) { anchor.selTarget = 0; anchor = null; }
+          if (!hit) {
+            /* 按在空白处（点按判定半径内无粒子）：彻底取消——mouse 移出画布，
+             * 主循环不再捕获任何粒子，标题随之消失。捕获半径(105)在手机上
+             * 覆盖大半屏幕，不用紧判定的话「按空白取消」几乎不可达成 */
+            mouse.active = false;
+            mouse.x = -9999; mouse.y = -9999;
+            return;
+          }
+          /* 按到另一颗粒子：解除旧锁定，标题切到它（松手时锁定新粒子） */
+          return;
+        }
+        return;
+      }
+      /* 鼠标：粒子命中即打开弹窗（原逻辑） */
       if (anchor && Math.hypot(anchor.hx - mouse.x, anchor.hy - mouse.y) < Math.max(52, anchor.r * 3)) {
         openStory(anchor.item, {
           x: r.left + anchor.x,
           y: r.top + anchor.y - anchor.r - 34
         });
       }
+    });
+    /* 触摸松手：手指位置现场命中锁定（不依赖主循环 anchor——粒子漂移/粘滞
+     * 清除都可能让它恰好为空），锁定后标题持续存在；空白处松手则不锁定 */
+    c.addEventListener("pointerup", (e) => {
+      if (!TOUCH || e.pointerType !== "touch" || blindBusy || modalOpen || whisperOpen) return;
+      const r = canvasRect || canvas.getBoundingClientRect();
+      mouse.x = e.clientX - r.left;
+      mouse.y = e.clientY - r.top;
+      mouse.active = true;
+      const hit = nearestPart(mouse.x, mouse.y);
+      pinned = hit || anchor || null;
+      if (pinned && !anchor) { anchor = pinned; anchor.selTarget = 1; }
+    });
+    /* pointercancel：与 leave 同理——touchEnd 后浏览器隐式释放会补发 cancel
+     * （实测迟发且无条件清场会毁掉刚锁定的标题），锁定态保留 */
+    c.addEventListener("pointercancel", (e) => {
+      if (TOUCH && e.pointerType === "touch" && pinned) return;
+      clearPointer();
+    });
+    /* 触摸 tap 的合成 click：真正打开弹窗的位置（2026-11-13 修「弹窗闪开即关」）。
+     * tap 全程弹窗未开 → click 的 hit test 稳定命中画布（打不到 modal-mask）；
+     * click 里 openStory 之后不再有任何后续手势事件，弹窗稳定保持打开。
+     * 鼠标不受影响：pending 只在触摸锁定态按下时设置 */
+    c.addEventListener("click", (e) => {
+      if (!TOUCH || !touchOpenPending || modalOpen || whisperOpen || blindBusy) return;
+      const p = touchOpenPending;
+      touchOpenPending = null;
+      const r = canvasRect || canvas.getBoundingClientRect();
+      openStory(p.item, {
+        x: r.left + p.x,
+        y: r.top + p.y - p.r - 34
+      });
     });
   }
   bindPointer(canvas);
@@ -712,6 +830,9 @@
       anchor = null;
       return;
     }
+    /* 触摸锁定态：标题钉在这颗粒子上持续存在，不随主循环重算
+     * （modal/whisper/blindBusy 打开时上方已统一清掉） */
+    if (TOUCH && pinned) { anchor = pinned; return; }
     if (anchor && anchor.selTarget === 1) {
       const dCur = Math.hypot(anchor.hx - mouse.x, anchor.hy - mouse.y);
       if (dCur < ANCHOR_HOLD) {
@@ -755,13 +876,15 @@
       tfSub.hidden = !sub;
       const r = canvasRect || canvas.getBoundingClientRect();
       const gap = 12;
+      /* 触摸模式：手指按在锚点上会盖住上方 ~44px 区域，标题整体抬高避开手指 */
+      const lift = TOUCH ? 44 : 0;
       const h = tf.offsetHeight || 58;
       const half = tf.offsetWidth / 2 || 120;
       const tipX = r.left + anchor.x;
-      const tipY = r.top + anchor.y - anchor.r * 1.25;
+      const tipY = r.top + anchor.y - anchor.r * 1.25 - lift;
       let top = tipY - gap - h;
       if (top < 8) {
-        top = r.top + anchor.y + anchor.r * 1.25 + gap;
+        top = r.top + anchor.y + anchor.r * 1.25 + lift + gap;
         tf.classList.add("below");
       } else {
         tf.classList.remove("below");

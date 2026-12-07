@@ -42,6 +42,13 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+  /* 触摸屏适配（2026-11-13）：全页固定布局无滚动——禁止 iOS 橡皮筋回弹、
+   * 双击缩放与长按弹出的系统菜单；手指按住画布滑动 = 悬停浏览 */
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
 }
 
 /* 全页纸张颗粒（SVG 噪点，很淡） */
@@ -145,15 +152,19 @@ body.night #figure-day { pointer-events: none; }
 /* 悬停=单纯变 carolina 蓝（无任何放大）；弹窗开着时悬停照常变蓝
  * （2026-11-12 用户澄清：按下变回黑色只是点击瞬间的过渡，之后碰到仍要变蓝）。
  * 白天人物独立悬停；夜里人物与 Zzz 是连体（2026-11-12 用户定稿：视为同一个东西）
- * ——悬停任一个，两个同时变蓝：:has() 让两个兄弟节点互相感应 */
-#figure-day:hover {
-  background-color: var(--carolina);
-}
-#figure-night:hover,
-#figure-zzz:hover,
-body:has(#figure-night:hover) #figure-zzz,
-body:has(#figure-zzz:hover) #figure-night {
-  background-color: var(--carolina);
+ * ——悬停任一个，两个同时变蓝：:has() 让两个兄弟节点互相感应。
+ * 仅限支持悬停的指针设备（2026-11-13 触摸屏适配：手机/pad 无 hover 效果，
+ * 直接按即触发；触摸屏的 sticky hover 会把蓝色卡在最后碰到的位置上） */
+@media (hover: hover) {
+  #figure-day:hover {
+    background-color: var(--carolina);
+  }
+  #figure-night:hover,
+  #figure-zzz:hover,
+  body:has(#figure-night:hover) #figure-zzz,
+  body:has(#figure-zzz:hover) #figure-night {
+    background-color: var(--carolina);
+  }
 }
 /* 弹窗开着时把人物/Zzz 提到拦截层（z52）之上：直接再点=换另一条随机句子。
  * 弹窗本体 z54 仍在其上 */
@@ -485,9 +496,11 @@ body.figure-lock #figure-zzz {
   background: transparent;
   transition: transform var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
-.pull:hover .pull-ring {
-  transform: scale(1.18);
-  border-color: var(--carolina);
+@media (hover: hover) {
+  .pull:hover .pull-ring {
+    transform: scale(1.18);
+    border-color: var(--carolina);
+  }
 }
 
 /* ---- 锚点粒子上的标题浮层 ----
@@ -670,6 +683,9 @@ body.figure-lock #figure-zzz {
   padding: 0 48px 34px;
   scrollbar-width: thin;
   scrollbar-color: var(--cadet-gray) transparent;
+  /* body 全局 touch-action:none 禁了画布上的滚动/缩放——弹窗内容区要恢复
+   * 纵向滚动手势（2026-11-13 触摸屏适配） */
+  touch-action: pan-y;
 }
 .story-scroll::-webkit-scrollbar { width: 5px; }
 .story-scroll::-webkit-scrollbar-thumb { background: rgba(135, 149, 165, .5); border-radius: 3px; }
