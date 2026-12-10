@@ -234,6 +234,9 @@
     whisper.style.left = left + "px";
     whisper.style.top = "auto";
     whisper.style.bottom = Math.round(window.innerHeight - r.top + GAP) + "px";
+    /* 自适应限高（2026-12-11）：可用高度 = 人物头顶到屏顶留 8px。长句在窄屏
+     * 折成多行时弹窗被限在这个高度内、内部滚动（滚动条已隐藏），永不顶出屏幕上缘 */
+    whisper.style.maxHeight = Math.max(140, Math.round(r.top - GAP - 8)) + "px";
   }
 
   function openWhisper() {
@@ -276,6 +279,25 @@
   window.__openWhisper = openWhisper;   /* 测试注入用 */
   window.__closeWhisper = closeWhisper;
 
+  /* ---------- 底缝高度自适应（2026-12-11）：底栏小字折两行时整体抬高 ---------- */
+  /* 实测 .foot-copy 内容高 + 上下 padding → 写入 --foot-h。
+   * CSS --blind-h = calc(100vh - var(--foot-h, 12vh))，百叶窗/夜幕/人物/Zzz/
+   * 页码位置全部引用该变量自动跟随；粒子区按 buildParticles 里重算的比例上缩。
+   * 内容一行放得下时 = 12vh 的像素值（与 CSS 默认一致），比例原样不变 */
+  function applyFootH() {
+    const foot = document.querySelector(".blind-foot");
+    const copy = foot && foot.querySelector(".foot-copy");
+    if (!foot || !copy || !copy.offsetHeight) return; /* jsdom/未布局：CSS 默认 12vh 兜底 */
+    const cs = window.getComputedStyle(foot);
+    const need = Math.ceil(copy.offsetHeight +
+      (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0));
+    const baseline = Math.round(window.innerHeight * 0.12); /* 与 CSS 默认 12vh 对应 */
+    document.documentElement.style.setProperty("--foot-h",
+      Math.max(need, baseline) + "px");
+  }
+  window.__applyFootH = applyFootH; /* 测试注入用 */
+
+  applyFootH(); /* 先定底缝高（小字折行 → --blind-h 联动），再生成叶片 */
   buildBlind(); /* 首次生成叶片+梯绳：纯 DOM，无 canvas 依赖（jsdom 也要跑） */
   if (!ctx || !ctxN) return; /* jsdom 等无 canvas 环境：只跑浮窗逻辑 */
 
@@ -313,8 +335,9 @@
   const SEL_EASE = 14;
   const AMP = reducedMotion ? 0 : 1.7;
 
-  /* 百叶窗降下后底部白缝（与 CSS --blind-h: 88vh 对应）：白天粒子整体上缩避开 */
-  const BLIND_GAP_FRAC = 0.12;
+  /* 百叶窗降下后底部白缝占比：CSS --blind-h = 100vh - --foot-h（底栏自适应），
+   * 缝高随底栏折行动态变化 → buildParticles 时按面板实际高度重算，粒子区随之上缩 */
+  let blindGapFrac = 0.12;
 
   /* ---------- 左下角剪影禁区：粒子不生成在图上，也不会被鼠标推进图里 ---------- */
   const FIG_BUF = 64; /* 图片几何外扩缓冲 ≥ 最大位移(52)+悬停放大余量 */
@@ -329,6 +352,23 @@
   }
   const inFigZone = (x, y) =>
     !!figZone && x > figZone.x0 && x < figZone.x1 && y > figZone.y0 && y < figZone.y1;
+
+  /* ---------- 页码控件禁区（2026-12-11）：粒子不生成在页码后面/不被遮挡 ---------- */
+  /* 同人物禁区模式：生成时避开 + 外扩缓冲覆盖悬停位移。仅窄屏显示（display:none → 无禁区） */
+  const PIP_BUF = 80; /* 悬停位移(≤52)+粒子半径+四周留白 */
+  let pipZone = null;
+  function measurePips() {
+    const el = document.getElementById("page-pips");
+    if (!el) { pipZone = null; return; }
+    const r = el.getBoundingClientRect();
+    /* 宽屏 display:none 或未布局（宽 0）：视为无禁区 */
+    pipZone = (r.width > 10 && r.height > 10) ? {
+      x0: r.left - PIP_BUF, y0: r.top - PIP_BUF,
+      x1: r.right + PIP_BUF, y1: r.bottom + PIP_BUF
+    } : null;
+  }
+  const inPipZone = (x, y) =>
+    !!pipZone && x > pipZone.x0 && x < pipZone.x1 && y > pipZone.y0 && y < pipZone.y1;
 
   let W = 0, H = 0, dpr = 1;
   let particles = [];
@@ -362,7 +402,7 @@
   /* ---------- 全屏撒点（底部上缩避开百叶窗白缝） ---------- */
   function makeAnchors(items) {
     const padL = W * 0.07, padR = W * 0.07;
-    const padT = 84, padB = H * BLIND_GAP_FRAC + 34; /* 上缩：白缝里不放粒子 */
+    const padT = 84, padB = H * blindGapFrac + 34; /* 上缩：白缝里不放粒子 */
     const pts = [];
     for (let attempt = 0; attempt < 16 && pts.length < items.length; attempt++) {
       pts.length = 0;
@@ -370,6 +410,7 @@
       for (let i = 0; i < 9000 && pts.length < items.length; i++) {
         const x = rand(padL, W - padR), y = rand(padT, H - padB);
         if (inFigZone(x, y)) continue; /* 左下角剪影禁区 */
+        if (inPipZone(x, y)) continue; /* 右下角页码禁区（窄屏） */
         let ok = true;
         for (const p of pts) {
           if (Math.hypot(p.x - x, p.y - y) < md) { ok = false; break; }
@@ -381,6 +422,7 @@
     while (pts.length < items.length && guard-- > 0) {
       const x = rand(padL, W - padR), y = rand(padT, H - padB);
       if (inFigZone(x, y)) continue;
+      if (inPipZone(x, y)) continue;
       let ok = true;
       for (const p of pts) {
         if (Math.hypot(p.x - x, p.y - y) < 44) { ok = false; break; }
@@ -400,6 +442,9 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctxN.setTransform(dpr, 0, 0, dpr, 0, 0);
     measureFigure(); /* 剪影几何变了（resize），禁区随之更新 */
+    measurePips();   /* 页码控件（仅窄屏显示）：禁区随之更新 */
+    /* 底缝占比按面板实际高度重算：--foot-h 抬高（小字折行）→ 缝变宽 → 粒子更上缩 */
+    blindGapFrac = Math.max(0, (H - blind.clientHeight) / H);
 
     particles = []; contentParts = [];
 
@@ -433,10 +478,11 @@
     /* 装饰小粒子：白天小圆点 / 黑夜微尘，全屏铺满（同样避开底部缝区） */
     const decoN = Math.round(Math.min(170, Math.max(80, (W * H) / 6500)));
     let placed = 0, guard = 0;
-    const decoTop = 66, decoBottom = H * BLIND_GAP_FRAC + 18;
+    const decoTop = 66, decoBottom = H * blindGapFrac + 18;
     while (placed < decoN && guard++ < decoN * 40) {
       const x = rand(10, W - 10), y = rand(decoTop, H - decoBottom);
       if (inFigZone(x, y)) continue; /* 左下角剪影禁区 */
+      if (inPipZone(x, y)) continue; /* 右下角页码禁区（窄屏） */
       const r = guard % 2 ? rand(2.6, 4.8) : rand(2.0, 3.0);
       let ok = true;
       for (const q of particles) {
@@ -1096,10 +1142,19 @@
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
+      applyFootH();      /* 折行状态随宽度变：先定底缝高，百叶窗/粒子区随之 */
       buildBlind();      /* 叶片数量随视口重排 */
       buildParticles();  /* 全屏分布按新视口重撒 */
     }, 180);
   });
+  /* 字体就绪后文字实际高度才准：重测底缝并按新几何重建（启动阶段无用户状态，重撒无害） */
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      applyFootH();
+      buildBlind();
+      buildParticles();
+    });
+  }
 
   loadSprites(() => {
     buildParticles();

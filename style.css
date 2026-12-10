@@ -27,7 +27,9 @@
   --t-med: 420ms;
   --t-slow: 520ms;
   /* 百叶窗几何（JS 按视口生成叶片，CSS 只管样式） */
-  --blind-h: 88vh;       /* 降下后高度：底部留 12vh 白缝 */
+  /* 降下后高度：底缝 --foot-h 默认 12vh；JS applyFootH 实测底栏文案高度，
+   * 小字折两行时 --foot-h 抬高一行，百叶窗/夜幕/人物/页码/粒子区全部自动跟随 */
+  --blind-h: calc(100vh - var(--foot-h, 12vh));
   --reveal: 56px;        /* 白天露出的下缘高度（叶片尾 + 下梁） */
   --slat-w: 2px;         /* 梯绳宽 */
 }
@@ -287,7 +289,7 @@ body.figure-lock #figure-zzz {
 #page-pips {
   position: fixed;
   right: 14px;
-  bottom: calc(12vh + 12px);
+  bottom: calc(var(--foot-h, 12vh) + 12px); /* 底缝上缘上方 12px：foot 抬高时联动上移 */
   z-index: 42;
   display: none;
   gap: 6px;
@@ -609,6 +611,10 @@ body.narrow #page-pips { display: flex; }
   max-width: min(340px, calc(100vw - 24px));
   max-height: 50vh;
   overflow-y: auto;
+  /* 滚动条隐藏（2026-12-11 用户：正常滑动就行，不要右侧那条）——功能保留，
+   * 长句被 JS 动态 maxHeight 限高时内部可滚但视觉无轨 */
+  scrollbar-width: none;               /* Firefox / 新 Chrome 标准属性 */
+  touch-action: pan-y;                 /* body 全局 none 会拦内部触摸滚动：竖向滑动还给句子 */
   background: var(--paper-hi);
   border-radius: 4px;          /* 固定 4px 普通圆角（2026-11-13 用户定稿：更方更锐利，
                                   与 .title-float 同规范，跨浏览器角度一致——
@@ -622,6 +628,7 @@ body.narrow #page-pips { display: flex; }
               transform var(--t-med) var(--ease);
   pointer-events: none;
 }
+.whisper::-webkit-scrollbar { display: none; } /* 老版 WebKit（Safari）兜底：同上，隐藏不藏功能 */
 .whisper.show {
   opacity: 1;
   transform: scale(1);
