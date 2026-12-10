@@ -298,19 +298,16 @@ body.figure-lock #figure-zzz {
   gap: 6px;
   padding: 5px;
   border-radius: 4px;
-  background: rgba(239, 238, 234, 0.92); /* 叶片同款米白（白天） */
-  transition: background-color var(--t-med) var(--ease); /* 换幕时随夜色平滑反转 */
+  background: rgba(239, 238, 234, 0.92); /* 叶片同款米白（昼夜同色：夜里不做深色反转） */
+  transition: opacity 700ms var(--ease);  /* 换幕隐现与白天粒子同速同缓动（时刻由 JS 排程） */
   cursor: pointer;
 }
 body.narrow #page-pips { display: flex; }
-/* 夜里反转色（2026-12-11 用户）：米白底深字 → 深蓝底浅字，选中态镜像反转 */
-body.night #page-pips {
-  background: rgba(45, 51, 80, 0.92); /* --space-cadet 半透明，贴黑幕 */
-}
-body.night #page-pips .pip { color: #F2E9DA; }
+/* 夜里配色（2026-12-11 用户二轮定稿）：容器保持米白底；数字改纯黑，选中框纯白底黑字 */
+body.night #page-pips .pip { color: #000000; }
 body.night #page-pips .pip.on {
-  background: #F2E9DA;
-  color: var(--space-cadet);
+  background: #FFFFFF;
+  color: #000000;
 }
 #page-pips .pip {
   width: 26px;

@@ -642,6 +642,7 @@
         figDay.style.opacity = "0";              /*    端坐剪影与粒子同刻渐隐（2026-11-12 用户定稿：
                                                     「黑人陪伴换幕」废弃——拉下百叶窗后他和粒子
                                                     同步消失，翻转期间不出现任何人物） */
+        pips.style.opacity = "0";                /*    页码控件与粒子同刻渐隐（2026-12-11 用户定稿） */
       }, 110);
       setTimeout(() => {
         mode = "night";                          /*    画布切夜（星星暂不可见） */
@@ -683,6 +684,8 @@
         nightCanvas.style.opacity = "1";
         figNight.style.opacity = "1";            /*    趴睡白剪影与星星同步浮现 */
         figZzz.style.opacity = "1";              /*    Zzz 符号同层同步浮现 */
+        pips.style.opacity = "1";                /*    百叶窗落定揭幕：页码与星星同刻浮现
+                                                    （2026-12-11 用户定稿） */
         document.body.classList.remove("figure-lock"); /* 黑人物出现了：此刻起可按（昼张仍被 body.night 互斥禁） */
       }, tDark + 20);
       setTimeout(() => {
@@ -698,6 +701,7 @@
       nightCanvas.style.opacity = "0";           /* 1) 星星渐隐 660ms，全程可见（夜幕垫底） */
       figNight.style.opacity = "0";              /*    趴睡白剪影与星星同步渐隐 */
       figZzz.style.opacity = "0";                /*    Zzz 符号同层同步渐隐 */
+      pips.style.opacity = "0";                  /*    页码与星星同刻渐隐（2026-12-11 用户定稿） */
       document.body.classList.remove("night");
       pullBtn.setAttribute("aria-label", "拉下百叶窗");
       setTimeout(() => {
@@ -738,6 +742,7 @@
             figDay.style.opacity = "1";             /* 端坐剪影与粒子同刻浮现（2026-11-12 用户定稿：
                                                        与入夜对称——翻转期间无人物，随粒子一起回，
                                                        渐显前段被升走的叶片盖住，露出时已半亮） */
+            pips.style.opacity = "1";               /* 页码与白天粒子同刻浮现（2026-12-11 用户定稿） */
           }, 730);
           setTimeout(() => {
             blindBusy = false;
