@@ -298,10 +298,20 @@ body.figure-lock #figure-zzz {
   gap: 6px;
   padding: 5px;
   border-radius: 4px;
-  background: rgba(239, 238, 234, 0.92); /* 叶片同款米白，夜里黑幕上也协调 */
+  background: rgba(239, 238, 234, 0.92); /* 叶片同款米白（白天） */
+  transition: background-color var(--t-med) var(--ease); /* 换幕时随夜色平滑反转 */
   cursor: pointer;
 }
 body.narrow #page-pips { display: flex; }
+/* 夜里反转色（2026-12-11 用户）：米白底深字 → 深蓝底浅字，选中态镜像反转 */
+body.night #page-pips {
+  background: rgba(45, 51, 80, 0.92); /* --space-cadet 半透明，贴黑幕 */
+}
+body.night #page-pips .pip { color: #F2E9DA; }
+body.night #page-pips .pip.on {
+  background: #F2E9DA;
+  color: var(--space-cadet);
+}
 #page-pips .pip {
   width: 26px;
   height: 26px;
