@@ -1139,12 +1139,18 @@
   applyNarrow(); /* 首次应用窄屏判定（加 body.narrow / 刷新页码高亮） */
 
   let resizeTimer = null;
+  /* 拖动窗口过程中弹窗实时跟随（2026-12-11 用户：自适应要实时变动）：
+   * 直通监听不走 debounce，placeWhisper 是轻操作（读 rect+写样式） */
+  window.addEventListener("resize", () => {
+    if (whisperOpen) placeWhisper();
+  });
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       applyFootH();      /* 折行状态随宽度变：先定底缝高，百叶窗/粒子区随之 */
       buildBlind();      /* 叶片数量随视口重排 */
       buildParticles();  /* 全屏分布按新视口重撒 */
+      if (whisperOpen) placeWhisper(); /* 人物位置随 foot 抬高变过：按新几何校正 */
     }, 180);
   });
   /* 字体就绪后文字实际高度才准：重测底缝并按新几何重建（启动阶段无用户状态，重撒无害） */

@@ -257,7 +257,10 @@ body.figure-lock #figure-zzz {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding: 1.6vh 0 0 4.4vw;
+  /* 2026-12-11 用户：小字离底边稍抬（padding-bottom 与顶对称，进 --foot-h 计算）；
+   * 右距 4.8vw = 小字左缘距（4.4vw + 0.4vw margin）——第二行折行右端离右边界
+   * 与离左边界等距 */
+  padding: 1.6vh 4.8vw 1.6vh 4.4vw;
 }
 /* 标题「发作性睡病」：正文统一字体（继承 body）、字稍细、字大、字间留空隙；
  * 浅色区高 12vh，标题字面 ≈ 5.6vh ≈ 区域一半，落在上半部分。
