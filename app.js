@@ -1114,23 +1114,43 @@
   }
 
   /* ---------- 启动 ---------- */
-  /* 窄屏切页（2026-12-07）：当前模式画布渐隐 → 切换渲染集合 → 渐显。
-   * 复用画布自带 opacity transition（昼 700ms var(--ease) / 夜 660ms ease），
-   * 与换幕同一套让路机制（opacity≈0 时 frame 自动跳过清屏绘制） */
+  /* 窄屏切页（2026-12-07 立稿；2026-12-11 用户修订「流畅切换」）：
+   * ① 点击瞬间切 curPage 并更新页码高亮——选中效果零延迟；
+   * ② 交叉渐变：原画布保持可见，下一帧渲染循环即按新集合重画（rAF 循环
+   *    按 onCurPage 过滤），同时把旧页像素快照到临时 canvas 盖在上方渐隐
+   *    ——新页浮现与旧页消失同时发生，无「先隐完再显」的空窗 */
   function switchPage() {
     if (!NARROW_MQ.matches || pageBusy || blindBusy || modalOpen || whisperOpen) return;
     pageBusy = true;
     clearPointer(); /* 旧页粒子即将消失：锁定/悬停标题一并撤掉 */
+    curPage = 1 - curPage;
+    updatePagePips(); /* 选中效果立刻实现（用户修订①） */
     const el = mode === "day" ? canvas : nightCanvas;
-    el.style.opacity = "0";
+    const snap = document.createElement("canvas");
+    snap.width = el.width;
+    snap.height = el.height;
+    snap.getContext("2d").drawImage(el, 0, 0); /* 旧页像素快照 */
+    const cs = getComputedStyle(el);
+    const sp = snap.style;
+    sp.position = cs.position;
+    sp.left = cs.left;
+    sp.top = cs.top;
+    sp.width = cs.width;
+    sp.height = cs.height;
+    sp.zIndex = String(parseInt(cs.zIndex, 10) + 1);
+    sp.pointerEvents = "none";
+    sp.opacity = "1";
+    sp.transition = "opacity 440ms var(--ease)";
+    el.parentNode.insertBefore(snap, el.nextSibling);
+    /* 原画布 opacity 恒 1：下一帧即重画新页；旧页靠快照层渐隐露出（用户修订②） */
+    if (el.style.opacity !== "1") el.style.opacity = "1";
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      sp.opacity = "0"; /* 双 rAF 确保初始态提交后再触发过渡（同换幕撤 expanded 铁律） */
+    }));
     setTimeout(() => {
-      curPage = 1 - curPage;
-      updatePagePips();
-      el.style.opacity = "1";
-      setTimeout(() => { pageBusy = false; }, 740);
-    }, 740); /* 昼渐隐 700ms + 余量：保证渐隐完全走完再换集合。
-              * 时长取 740 避开换幕 v9 排程的 720（那是被废弃的旧时刻，
-              * 测试断言禁止它出现在 app.js 里） */
+      snap.remove();
+      pageBusy = false;
+    }, 520); /* 快照渐隐 440ms（双 rAF 后起播）+ 余量 */
   }
   function updatePagePips() {
     const box = document.getElementById("page-pips");
