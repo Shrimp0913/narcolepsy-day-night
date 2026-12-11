@@ -251,7 +251,10 @@ body.figure-lock #figure-zzz {
   bottom: 0;
   background: var(--slat-bg);
   pointer-events: none;
-  z-index: 1;
+  /* 2026-12-11 问号按钮：z 须高于昼(2)/夜(31)画布才能收到点击（探针实测
+   * z1 时按钮被 canvas 拦截）；低于百叶窗 z40——翻幕叶片扫过底栏时仍被盖住。
+   * pointer-events 保持 none：文字区不拦截画布事件，仅 .info-btn 单独开启 */
+  z-index: 35;
   /* 底缝文案：标题占浅色区约 1/2 高、位于上半部分，整体靠左。
    * 左缘 4.4vw（2026-11-11 用户四次微调：较 4.8vw 再左移一档） */
   display: flex;
@@ -266,6 +269,25 @@ body.figure-lock #figure-zzz {
  * 浅色区高 12vh，标题字面 ≈ 5.6vh ≈ 区域一半，落在上半部分。
  * margin-left 微负：细字重（250）的「发」字墨迹比小字光学缩进 ~1.3px，
  * 负外边距拉回与小字视觉左对齐（随字号缩放，用 em） */
+.foot-head {
+  display: flex;
+  align-items: center;              /* 问号垂直居中贴标题右侧（2026-12-11 用户需求） */
+  gap: clamp(10px, 1.3vw, 20px);
+}
+.info-btn {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-size: clamp(16px, 2.6vh, 26px); /* 小一号于标题的问号 */
+  line-height: 1;
+  color: var(--space-cadet);           /* 与标题同色 */
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  pointer-events: auto;                /* 底栏整体 none：仅按钮开启点击（见 .blind-foot 注释） */
+}
 .foot-title {
   font-family: inherit;
   font-weight: 250;

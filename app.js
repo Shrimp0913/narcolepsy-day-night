@@ -98,6 +98,22 @@
   let pageBusy = false;       /* 切页动画进行中：禁换幕/重复切页 */
   const pageById = new Map(); /* item.id → 0|1，加载时随机均分一次定型 */
 
+  /* ---------- 科普浮窗（2026-12-11 用户需求）：标题右侧问号按钮点开 ----------
+   * 复用故事弹窗（openStory/story-card 全套样式与动画）：item 无 day 字段
+   * （昼夜都走真实内容分支）、无 person/sub（落款自动隐藏）、
+   * 用户定稿：不写引用来源（openStory 对无来源条目隐藏来源区）。
+   * 口径与 whispers.js 科学短句一致 */
+  const INFO_ITEM = {
+    id: "info-about",
+    title: "发作性睡病是什么？",
+    body: [
+      "发作性睡病（Narcolepsy）是一种罕见的慢性神经系统疾病：大脑稳不住「睡与醒」的界限，做梦阶段的那段睡眠（REM）失控，闯进了白天。它不是熬夜后的累，也不是懒——就算前一晚睡满一整夜，白天扛不住的困意照样会来。",
+      "它有五种主要症状：白天过度嗜睡（100% 的病友都有）、猝倒、睡眠瘫痪、幻觉、夜间睡眠紊乱——不是每个人都凑齐全五种。其中猝倒最吓人：情绪一激动，大笑、生气、惊喜，膝盖就软了，轻则眼皮下垂，重则当场瘫倒——但人自始至终完全清醒，只是身体软了。",
+      "多数人在七八岁到二十多岁之间起病，中国病友起病更早、高发在 10 岁之前。因为随时可能睡着——上课、吃饭、聊天、走路都可能突然入睡——上课听不完一节课、考试写不完一张卷子成了常态；夜里又多梦、反复醒，越睡不好白天越困。比症状更磨人的是误解：68% 的病友说，身边的人根本不认为他们患有疾病。「爱睡觉」普通到让人意识不到是病，所以它总被当成懒。",
+      "中国约有 70 万病友，确诊的不到 5000 人；从发病到确诊平均要等 15 年，诊断率和治疗率都不足 1%。它会陪伴终身，目前无法根治，但规律作息、按时用药、安排好白天的小睡，症状通常能明显改善——控制好之后，多数病友可以正常上学、工作、生活。"
+    ]
+  };
+
   function openStory(item, origin) {
     pinned = null; /* 弹窗打开=交互完成：触摸锁定的标题一并撤掉 */
     touchOpenPending = null;
@@ -122,14 +138,15 @@
 
     $("story-body").innerHTML = (dayMode ? d.body : item.body).map((p) => "<p>" + esc(p) + "</p>").join("");
 
-    /* 来源：白天场景是虚构的日常，无出处可挂；真实故事才显示（单 source 或 sources 数组统一渲染） */
+    /* 来源：白天场景是虚构的日常，无出处可挂；真实故事才显示（单 source 或 sources 数组统一渲染）。
+     * 2026-12-11 科普条目无来源 → 整个来源区隐藏（否则残留孤零零的「来源」标签） */
     const srcEl = $("story-source");
     if (dayMode) {
       srcEl.hidden = true;
       srcEl.innerHTML = "";
     } else {
-      srcEl.hidden = false;
       const list = item.sources || (item.source ? [item.source] : []);
+      srcEl.hidden = list.length === 0;
       srcEl.innerHTML =
         '<span class="src-label">来源</span>' +
         list.map((s) =>
@@ -176,6 +193,21 @@
   window.__closeStory = closeModal;
   window.__pinned = () => (pinned ? pinned.item.id : null); /* 测试注入用：触摸锁定粒子 id */
   window.__sel = () => (anchor ? anchor.item.id : null);   /* 测试注入用：当前悬停锚点 id */
+
+  /* ---------- 问号按钮 → 科普浮窗（2026-12-11 用户需求） ----------
+   * 复用 openStory/story-card 全套样式动画（origin=按钮中心，弹窗从按钮方向
+   * 放大打开）。底栏昼夜恒在：问号昼夜都可点；换幕期间不响应（画面切换中
+   * 不叠弹窗）。心里话拦截层与故事遮罩天然挡住它，无需额外互斥 */
+  const infoBtn = $("info-btn");
+  function openInfo() {
+    const r = infoBtn.getBoundingClientRect();
+    openStory(INFO_ITEM, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+  }
+  if (infoBtn) infoBtn.addEventListener("click", () => {
+    if (blindBusy) return;
+    openInfo();
+  });
+  window.__openInfo = openInfo; /* 测试注入用 */
 
   /* ---------- 百叶窗 DOM（叶片+梯绳；纯 DOM 操作，供守卫前的首次 buildBlind 使用） ---------- */
   const blind = $("blind");

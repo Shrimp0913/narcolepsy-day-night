@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="z3uhlNoaU9ruEteYjYNvVJ">
 <title>发作性睡病 · 每颗星都是一段真实的故事</title>
 <link rel="icon" type="image/svg+xml" id="favicon" href="assets/favicon.svg">
+<!-- FontAwesome（2026-12-11 用户需求：问号按钮细线图标）。CDN 选 360 钟楼云
+     lib.baomitu.com——国内可直连（bootcdn 证书异常、staticfile 不通，已实测）；
+     6.4.2 为该站真实存在的版本（6.5.2/6.7.2 路径返回 200+404 文本假象） -->
+<link rel="stylesheet" href="https://lib.baomitu.com/font-awesome/6.4.2/css/all.min.css">
 <script>
 /* 标签页图标随浏览器主题切换（2026-11-13 v2，同 Shrimp's Alchemy 的做法）：
  * 主方案 = 单个 SVG 内嵌 prefers-color-scheme 媒体查询——颜色由浏览器
@@ -72,7 +76,14 @@
     <!-- 底缝文案（2026-11-10 用户需求）：正文统一字体、细、大、字距、靠左，
          标题占浅色区约 1/2 高、位于上半部分；小字引导拉绳 -->
     <div class="foot-copy">
-      <h1 class="foot-title">发作性睡病</h1>
+      <div class="foot-head">
+        <h1 class="foot-title">发作性睡病</h1>
+        <!-- 问号按钮（2026-12-11 用户需求）：始终居中贴在标题右侧，细线问号
+             （FontAwesome fa-regular），颜色与标题一致；点开=故事同款科普浮窗 -->
+        <button id="info-btn" class="info-btn" aria-label="发作性睡病是什么？" title="发作性睡病是什么？">
+          <i class="fa-regular fa-question" aria-hidden="true"></i>
+        </button>
+      </div>
       <p class="foot-sub">拉下百叶窗，感受TA们的“昼夜变换”；按下人物，听听TA们的心里话</p>
     </div>
   </div>
